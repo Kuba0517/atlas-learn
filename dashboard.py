@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import sys
 
-from atlas import DEMO, DEMO_CONCEPTS, INTERVALS, PRACTICE, data_home, validate_home
+from atlas import DEMO, DEMO_CONCEPTS, INTERVALS, PRACTICE, data_home, practice_plan, validate_home
 
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/map.css": ("map.css", "text/css"),
@@ -16,7 +16,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/map.css": ("map.css", "text/css"),
 
 
 def snapshot(home, today):
-    result = dict(today=str(today), intervals=INTERVALS, lessons=[])
+    result = dict(today=str(today), intervals=INTERVALS, lessons=[], ready=[], next_due=None)
     path = validate_home(home)
     if not path.exists():
         return result
@@ -46,6 +46,7 @@ def snapshot(home, today):
                         question=row["question"] if not row["due"] or row["due"] <= str(today) else None)
             previous = row
     result["lessons"].sort(key=lambda lesson: lesson["turn"], reverse=True)
+    result.update(practice_plan(result["lessons"], today))
     return result
 
 

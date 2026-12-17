@@ -1,6 +1,7 @@
 *
 !/.gitignore
 !/README.md
+!/ROADMAP.md
 !/VERSION
 !/atlas.py
 !/dashboard.py
@@ -9,6 +10,7 @@
 !/release_signers
 !/specs/
 !/specs/learning.md
+!/specs/daily-practice.md
 !/web/
 !/web/index.html
 !/web/map.css

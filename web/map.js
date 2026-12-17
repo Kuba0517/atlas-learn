@@ -7,7 +7,7 @@ const date = iso => dates.format(new Date(iso + "T12:00:00"));
 const stages = ["Predict", "Explain", "Transfer"];
 const phase = step => stages[step] || `Review ${step - 2}`;
 const labels = {pass:"Demonstrated", now:"In progress", later:"Untested", idea:"Suggested"};
-let data, lesson, selection = -1, activity = false, onlyLessons = false;
+let data, lesson, selection = -1, view = "Map", chosen, onlyLessons = false;
 let scale = 1, panX = 0, panY = 0;
 const complete = item => item.step === stages.length + data.intervals.length;
 const status = item => complete(item) ? "Completed" : !item.due ? "In progress" :
@@ -20,10 +20,10 @@ function entries(item) {
 }
 
 function select(item, index = -1) {
-  const change = lesson !== item || activity;
+  const change = lesson !== item || view !== "Map";
   lesson = item;
   selection = index;
-  activity = false;
+  view = "Map";
   render();
   if (change) fit();
   if (matchMedia("(max-width: 800px)").matches) {
@@ -96,10 +96,14 @@ function progress() {
   }).join("")}</ol>`;
 }
 
+const latestReview = item => item.attempts.findLast(a => a.step >= stages.length);
 function practice() {
+  const last = latestReview(lesson);
+  const result = last ? `<p class="recall ${last.passed ? "pass" : "retry"}">Latest review · ${last.passed ? "Passed" : "Retry"} · ${date(last.date)}</p>` :
+    lesson.due ? "<p class='recall later'>First review pending</p>" : "";
   if (complete(lesson)) return `<p>All ${data.intervals.length} reviews passed. Last recalled on ${date(lesson.attempts.at(-1).date)}.</p>`;
-  if (!lesson.question) return `<h3>Next review</h3><p>${date(lesson.due)}. Your question will appear here when it’s due.</p>`;
-  return `<h3>Up next <span>${phase(lesson.step)}</span></h3>
+  if (!lesson.question) return `${result}<h3>Next review</h3><p>${date(lesson.due)}. Your question will appear here when it’s due.</p>`;
+  return `${result}<h3>Up next <span>${phase(lesson.step)}</span></h3>
     <p>${esc(lesson.question)}</p>${commands("resume " + lesson.id)}`;
 }
 
@@ -151,6 +155,33 @@ function jump(item, i, title = currentName(item,i)) {
   return `<button class="jump" data-lesson="${item.id}" data-index="${i}">${esc(title)}${icon("arrow")}</button>`;
 }
 
+function today() {
+  const byId = new Map(data.lessons.map(l => [l.id, l]));
+  const ready = data.ready.map(id => byId.get(id));
+  const due = ready.filter(l => l.due).length;
+  const current = ready.find(l => l.id === chosen) || ready[0];
+  const upcoming = data.next_due ? `Next scheduled review · ${date(data.next_due)}` : "";
+  $("activity").innerHTML = `<div class="daily">
+    <div class="meta">${icon("book")}${date(data.today)}</div>
+    <h1>${current ? "Today’s practice" : "You’re caught up"}</h1>
+    ${current ? `<article class="question">
+      <div class="meta">Lesson ${current.id} <span class="pill">${phase(current.step)}</span></div>
+      <p>${esc(current.question)}</p>
+      ${commands("resume " + current.id)}
+    </article>
+    <p>Try answering from memory. Open the map for hints or past feedback.</p>` :
+    `<p>${upcoming || "You’ve finished all scheduled reviews. Start a new topic with your assistant."}</p>`}
+  </div>`;
+  $("detail").hidden = !current;
+  $("detail").innerHTML = `<h2>Practice queue</h2>
+    <p>${due} ${due === 1 ? "review" : "reviews"} due · ${ready.length - due} in progress</p>
+    <ol class="queue">${ready.map((l,i) => `<li><button data-practice="${l.id}" aria-pressed="${current === l}">
+      <span>${i+1}</span>Lesson ${l.id}<small>${l.due ? "Due " + date(l.due) : phase(l.step)}</small>
+    </button></li>`).join("")}</ol>
+    <small>${upcoming}</small>`;
+  if (current) lesson = current;
+}
+
 function timeline() {
   const events = data.lessons.flatMap(l => l.attempts.map(a => ({...a,lesson:l})))
     .sort((a,b) => b.turn - a.turn);
@@ -164,7 +195,16 @@ function timeline() {
   });
   const max = Math.max(1,...months.map(m => m.total));
   const graph = months.map(m => `<div><span>${m.total || ""}</span><meter min="0" max="${max}" value="${m.total}" aria-label="${m.name}, ${m.total} concepts demonstrated"></meter>${m.name}</div>`);
-  $("activity").innerHTML = `<h1>Activity</h1><h3>Concepts demonstrated</h3>
+  const transferred = data.lessons.filter(l => l.step >= stages.length);
+  const reviews = transferred.map(latestReview).filter(Boolean);
+  const passed = reviews.filter(a => a.passed).length;
+  $("activity").innerHTML = `<h1>Activity</h1>
+    <h3>Recall after transfer <b>${transferred.length}</b></h3>
+    <div class="outcomes">${[[passed, "Passed", "pass"], [reviews.length - passed, "Retry", "retry"],
+      [transferred.length - reviews.length, "Awaiting review", "later"]].map(([n,label,tone]) =>
+      `<div class="${tone}"><strong>${n}</strong>${label}</div>`).join("")}</div>
+    <small>Each lesson counts once by its latest review. Lessons waiting for a first review are shown separately.</small>
+    <h3>Concepts demonstrated</h3>
     <div class="chart">${graph.join("")}</div>
     <small>Cumulative total over six months. Each concept counts once, on its first pass.</small>
     <h3>Practice history</h3>
@@ -175,16 +215,16 @@ function timeline() {
 
 function render() {
   if (!data) return;
-  $("showMap").setAttribute("aria-pressed", !activity);
-  $("showActivity").setAttribute("aria-pressed", activity);
-  $("workspace").hidden = activity || !lesson;
-  $("activity").hidden = !activity && !!lesson;
+  for (const name of ["Today","Map","Activity"]) $("show" + name).setAttribute("aria-pressed", view === name);
+  $("workspace").hidden = view !== "Map" || !lesson;
+  $("activity").hidden = !$("workspace").hidden;
   $("detail").hidden = !lesson;
   if (!lesson) {
     $("activity").innerHTML = `<h1>Start your map</h1><p>Try the train booking exercise in either assistant to add your first lesson.</p>${commands("demo")}`;
     return;
   }
-  if (activity) timeline();
+  if (view === "Today") return today();
+  if (view === "Activity") timeline();
   else drawMap();
   $("detail").innerHTML = detail();
   $("detail").scrollTop = 0;
@@ -221,6 +261,12 @@ function picker(lessons) {
 document.addEventListener("click", async event => {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.practice) {
+    chosen = +button.dataset.practice;
+    today();
+    $("activity").focus();
+    $("activity").scrollTop = 0;
+  }
   if (button.dataset.lesson) {
     $("picker").close();
     select(data.lessons.find(l => l.id === +button.dataset.lesson), +button.dataset.index);
@@ -252,8 +298,16 @@ document.onkeydown = event => {
     picker(false);
   }
 };
-$("showActivity").onclick = () => { activity = true; render(); };
-$("showMap").onclick = () => { activity = false; selection = -1; render(); fit(); };
+for (const name of ["Today","Map","Activity"]) {
+  $("show" + name).onclick = () => {
+    view = name;
+    chosen = undefined;
+    selection = -1;
+    render();
+    $("activity").scrollTop = $("detail").scrollTop = 0;
+    if (view === "Map") fit();
+  };
+}
 
 function transform() {
   const view = $("viewport");
@@ -301,6 +355,7 @@ async function sync() {
     if (!response.ok) throw Error();
     const update = await response.json();
     if (JSON.stringify(data) !== JSON.stringify(update)) {
+      if (!data && update.lessons.some(l => l.due && l.question)) view = "Today";
       data = update;
       lesson = data.lessons.find(l => l.id === lesson?.id) || data.lessons[0];
       if (!lesson) selection = -1;

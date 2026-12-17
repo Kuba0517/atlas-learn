@@ -122,7 +122,24 @@ main:has(aside[hidden]) #activity{grid-column:1/-1}
 #activity h3{margin:28px 0 16px}
 #activity>p{margin-top:20px}
 #activity>.commands{max-width:330px}
-.chart{margin-bottom:8px;display:flex;justify-content:space-around;align-items:end;background:white;border-radius:12px;padding:20px;border:1px solid var(--rule)}
+.daily{max-width:680px;margin:6vh auto}
+.daily h1{margin:12px 0 28px}
+.daily>p{font-size:14px;color:var(--sub)}
+.question{border:1px solid #dfe1f2;background:white;border-radius:18px;padding:clamp(20px,3vw,40px);margin-bottom:21px;box-shadow:0 6px 26px #25286509}
+.question p{font-size:clamp(19px,1.8vw,25px);color:var(--ink);font-weight:520;line-height:1.45;letter-spacing:-.02em;margin:28px 0 32px}
+.question .commands{max-width:355px}
+.queue{list-style:none;padding:0;margin:20px 0}
+.queue button{width:100%;padding:14px 12px;gap:12px;border-radius:10px;font-size:14px}
+.queue span{background:var(--paper);width:26px;line-height:26px;border-radius:50%;font-size:13px}
+.queue small{margin-left:auto;font-weight:450}
+.queue button:hover{background:var(--paper)}
+.queue button[aria-pressed=true]{color:var(--primary);background:#efedff}
+.queue [aria-pressed=true] span{color:white;background:var(--primary)}
+.recall{color:var(--tone);font-size:14px;font-weight:550;margin-bottom:12px}
+.chart,.outcomes{margin-bottom:8px;display:flex;justify-content:space-around;align-items:end;background:white;border-radius:12px;padding:20px;border:1px solid var(--rule)}
+.outcomes{align-items:start;gap:8px;text-align:center;padding-inline:8px}
+.outcomes div{flex:1;font-size:14px;color:var(--sub)}
+.outcomes strong{display:block;color:var(--tone);font-size:26px}
 .chart div{display:grid;justify-items:center;gap:6px;color:var(--sub);font-size:13px;font-weight:540}
 meter{writing-mode:vertical-lr;direction:rtl;height:92px;width:33px;appearance:none;background:#eef0fa;border:none;border-radius:5px}
 meter::-webkit-meter-bar{background:#eef0fa;border:none;border-radius:5px;width:100%}
@@ -149,11 +166,13 @@ dialog::backdrop{background:#1419374d}
 @media(min-width:801px) and (max-width:1100px){
   header{gap:16px;padding:0 20px}
   nav{margin-left:4px;gap:8px}
-  #find{width:205px}
+  #find{width:auto}
+  #find span,kbd{display:none}
   #legend{gap:12px;font-size:13px}
 }
 @media(max-width:800px){
   main{display:block;height:auto}
+  .daily{margin:8px auto 0}
   header{height:60px;padding:0 16px;gap:12px}
   .brand{font-size:20px;gap:5px}
   .brand svg{width:29px;height:29px}
@@ -176,10 +195,13 @@ dialog::backdrop{background:#1419374d}
   .intro{gap:9px}
   #notice:not(:empty){width:max-content;max-width:90vw}
 }
-@media(max-width:400px){
+@media(max-width:500px){
   nav svg{display:none}
   .brand{font-size:18px}
-  header{gap:8px}
+  header{gap:6px;padding:0 10px}
+  nav{gap:0}
+  .commands button{font-size:13px;gap:5px}
+  .question .commands svg{display:none}
   .chart{padding:15px 3px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

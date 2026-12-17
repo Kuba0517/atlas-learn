@@ -23,6 +23,57 @@ class Practice(unittest.TestCase):
     def snapshot(self):
         return dashboard.snapshot(self.home, self.today)["lessons"]
 
+    def schedule(self, goal):
+        row = self.cli("start", goal, "First?", "--concepts", "One", "Two", "Three")
+        for question in ("Why?", "Elsewhere?", "Cold question?"):
+            row = self.cli("answer", row["turn"], "pass", "Earlier evidence", question)
+        return row
+
+    def test_waiting(self):
+        self.assertEqual(self.cli("next"), {"state": "empty"})
+        self.assertEqual(self.cli("chat"), {"state": "empty"})
+        first = self.schedule("Earlier")
+        self.today += timedelta(days=1)
+        self.schedule("Later")
+        self.assertEqual(self.cli("next"), {"state": "waiting", "due": first["due"]})
+        view = dashboard.snapshot(self.home, self.today)
+        self.assertEqual(view["ready"], [])
+        self.assertEqual(view["next_due"], first["due"])
+        self.assertTrue(all(item["question"] is None for item in view["lessons"]))
+        self.assertEqual(self.cli("chat"), self.cli("next"))
+
+    def test_cold_review(self):
+        row = self.schedule("Hidden title")
+        self.today += timedelta(days=2)
+        expected = dict(id=row["id"], turn=row["turn"], phase="review-1",
+                        due=str(self.today), question="Cold question?")
+        for command in [("review",), ("resume",), ("resume", row["id"]), ("next",)]:
+            self.assertEqual(self.cli(*command), expected)
+        self.assertEqual(len(self.snapshot()[0]["attempts"]), 3)
+
+    def test_practice_order(self):
+        third = self.schedule("Longer interval")
+        self.today += timedelta(days=2)
+        third = self.cli("answer", third["turn"], "pass", "Recalled", "Later?")
+        first = self.schedule("First")
+        second = self.schedule("Second")
+        self.today += timedelta(days=8)
+        older = self.cli("demo")
+        newer = self.cli("start", "New", "Newest question?")
+        self.assertEqual(self.cli("resume"), newer)
+        with patch("builtins.input", return_value=""), patch("builtins.print") as output:
+            self.assertEqual(self.cli("chat"), self.cli("next"))
+            self.assertIn("Cold question?", output.call_args.args[0])
+            self.assertNotIn("Earlier evidence", output.call_args.args[0])
+        for row in (first, second, third):
+            view = dashboard.snapshot(self.home, self.today)
+            self.assertEqual(view["ready"][0], self.cli("next")["id"])
+            self.assertEqual(self.cli("next")["turn"], row["turn"])
+            self.cli("answer", row["turn"], "retry", "Missed", "Again?")
+        self.assertEqual(dashboard.snapshot(self.home, self.today)["ready"], [newer["id"], older["id"]])
+        self.assertEqual(self.cli("next"), newer)
+        self.assertEqual(self.cli("resume", older["id"]), older)
+
     def test_isolation(self):
         with self.assertRaises(ValueError):
             atlas.validate_home(Path.cwd() / "data")
@@ -87,6 +138,8 @@ class Practice(unittest.TestCase):
             self.assertEqual(self.snapshot()[0]["attempts"][-1]["passed"], result == "pass")
         self.assertEqual(row["phase"], "complete")
         self.assertIsNone(self.cli("resume"))
+        self.assertEqual(self.cli("next"), {"state": "complete"})
+        self.assertEqual(self.cli("chat"), self.cli("next"))
 
     def test_chat(self):
         quiet = patch("builtins.print")

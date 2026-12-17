@@ -5,6 +5,9 @@ explain the mechanism, then try it in another setting. Switch between local
 assistants without losing the open question. The lesson database stays on
 your machine and outside this directory.
 
+See the [roadmap](ROADMAP.md) for what the evidence means and how the
+next exercises will check predictions.
+
 ## Try it
 
 Use Python 3.10+ with SQLite. No pip packages, account or Git checkout are
@@ -31,12 +34,12 @@ Use a local session in the same folder and under the same OS account.
 Keep personal and professional installations on their respective machines.
 A client might require workspace trust before it can discover the skill.
 
-| Client | Try a lesson | Resume | Check recall |
+| Client | Try a lesson | Practice next | Reviews only |
 |---|---|---|---|
-| [Devin CLI](https://docs.devin.ai/cli/extensibility/skills/overview) | `/learn demo` | `/learn resume` | `/learn review` |
-| [Devin Desktop, Devin Local](https://docs.devin.ai/desktop/devin-local/customizations) | `/learn demo` | `/learn resume` | `/learn review` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `/learn demo` | `/learn resume` | `/learn review` |
-| [Codex](https://developers.openai.com/codex/skills/) | `$learn demo` | `$learn resume` | `$learn review` |
+| [Devin CLI](https://docs.devin.ai/cli/extensibility/skills/overview) | `/learn demo` | `/learn next` | `/learn review` |
+| [Devin Desktop, Devin Local](https://docs.devin.ai/desktop/devin-local/customizations) | `/learn demo` | `/learn next` | `/learn review` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `/learn demo` | `/learn next` | `/learn review` |
+| [Codex](https://developers.openai.com/codex/skills/) | `$learn demo` | `$learn next` | `$learn review` |
 
 Replace `demo` with a topic such as `why retries duplicate payments`.
 Answer in your own words. Use `status` for the lesson list and `resume 2` to
@@ -45,9 +48,30 @@ claims with an independent test or source. Atlas records a short assessment
 and schedules a fresh example after 2 days, then 7 and 21 days after successful
 reviews. A review miss restarts at 2 days.
 
+### Daily practice
+
+Run `python3 -B atlas.py next` or use the assistant command above. The
+oldest due review comes first, then the most recently active unfinished
+lesson. With nothing ready, Atlas returns `empty`, `waiting` with the next
+date, or `complete`. Use `resume` for the latest available question regardless
+of priority. Reading a question never records an attempt.
+
+The dashboard opens **Today** when a review is due. Otherwise it opens
+**Map**. Choose Today to pick a question and copy its command. Map and
+Activity expose past answers. For a cold attempt, use a fresh chat and
+keep those views closed. The local dashboard still loads your history.
+Activity groups lessons by their latest review after transfer, so a miss
+remains visible until the next successful review.
+
+**For integrations upgrading from 0.1**, due questions omit `goal`,
+`concepts` and `evidence` to avoid giving away the solution. Only
+`id`, `turn`, `phase`, `due` and `question` are returned. The database
+format is unchanged.
+
 ### Regular Claude or another chat
 
 Run `python3 -B atlas.py chat` in your own terminal after starting a lesson.
+It follows the same order as `next`. Use `chat 2` for a specific lesson.
 Inspect the prompt for that single question. Copy only the approved text to
 your chat. Answer there, then paste the suggested single JSON line back at
 the Atlas prompt. Review it and type `yes` to save. A cancellation or a stale
@@ -100,14 +124,14 @@ POSIX shell, using the correct version. On Windows, input redirection for
 this command works in cmd.exe.
 
 ```sh
-ssh-keygen -Y verify -f release_signers -I atlas -n atlas-release -s atlas-0.1.0.zip.sig < atlas-0.1.0.zip
+ssh-keygen -Y verify -f release_signers -I atlas -n atlas-release -s atlas-0.2.0.zip.sig < atlas-0.2.0.zip
 ```
 
 **Updates.** From an existing trusted installation, use its pinned key to
-verify the new ZIP locally. For example, to recheck the first release, run
+verify the new ZIP locally. For example, to upgrade from 0.1.0, run
 
 ```sh
-python3 -B updates.py --verify /path/to/atlas-0.1.0.zip
+python3 -B updates.py --verify /path/to/atlas-0.2.0.zip
 ```
 
 Stop the old dashboard, close active sessions and make a local backup of the

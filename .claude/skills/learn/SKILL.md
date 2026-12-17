@@ -18,8 +18,11 @@ text field as one safely quoted argument, without shell interpolation.
 ## Start
 
 - `demo` starts or resumes the train example.
-- `resume` or `resume ID` returns the pending question. With no arguments
-  try resume, then offer a demo if there is no lesson.
+- `next` (also the default with no arguments) chooses the oldest due
+  review, then the most recent unfinished lesson. If it returns a state,
+  report the next date for `waiting`, offer a demo for `empty` or a new
+  topic for `complete`. Stop there.
+- `resume` or `resume ID` returns the latest available or chosen lesson.
 - `status` lists progress. `review` fetches the oldest due question. If the
   result is null or has no question, report status without grading.
 - For `map`, ask the user to run `python3 -B dashboard.py` themselves and
@@ -43,6 +46,9 @@ If unsure of the correct answer, stop and say what needs verification.
 2. Explain the mechanism and why a plausible alternative fails.
 3. Transfer it to a new setting without naming the solution.
 4. Review cold with fresh examples at intervals of 2, 7 and 21 days.
+   Ask the question as written. Do not fetch context, name the topic or
+   give a hint before the learner attempts it. Keep future questions
+   out of your reply.
 
 Give one specific correction or confirmation. Record a short, de-identified
 assessment before asking the next question. Use the original question's

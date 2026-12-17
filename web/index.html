@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Atlas · Knowledge map</title>
+  <title>Atlas Learn</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/map.css">
   <script defer src="/map.js"></script>
@@ -36,10 +36,11 @@
       <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#4336d5" d="M1 28 15 4h7L8 28z"/><path fill="#746bff" d="m15 4 14 24h7L22 4z"/><path fill="#5548f6" d="m11 28 7.5-13L26 28z"/><path fill="#aaa6ff" d="m11 28 7.5-13L18 28z"/></svg>Atlas
     </div>
     <nav>
+      <button id="showToday" aria-pressed="false"><svg><use href="#book"/></svg>Today</button>
       <button id="showMap" aria-pressed="true"><svg><use href="#map"/></svg>Map</button>
       <button id="showActivity" aria-pressed="false"><svg><use href="#history"/></svg>Activity</button>
     </nav>
-    <button id="find"><svg><use href="#search"/></svg><span>Find a concept</span><kbd>/</kbd></button>
+    <button id="find" aria-label="Find a concept"><svg><use href="#search"/></svg><span>Find a concept</span><kbd>/</kbd></button>
     <span id="sync" role="status">Connecting</span>
   </header>
   <main>
@@ -61,7 +62,7 @@
         <button id="lessons" class="control"><svg><use href="#book"/></svg><span>All lessons</span></button>
       </div>
     </section>
-    <section id="activity" hidden></section>
+    <section id="activity" tabindex="-1" hidden></section>
     <aside id="detail" aria-label="Details" tabindex="-1"></aside>
   </main>
   <dialog id="picker" aria-label="Search">
