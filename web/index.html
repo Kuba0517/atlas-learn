@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas · Knowledge map</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/map.css">
+  <script defer src="/map.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="map" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-4m-6 8 6 4"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6m3-4v5l3 2"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.7 16 4.7 16 0v-13M4 12c0 4.7 16 4.7 16 0"/></symbol>
+    <symbol id="race" viewBox="0 0 24 24"><path d="M3 5h3c6 0 6 14 12 14h3m-3 3 3-3-3-3M3 19h3q2.4 0 4-3m4-8q1.6-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="atomic" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8.5 11.5l2.5 2.5 5-5"/></symbol>
+    <symbol id="lease" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></symbol>
+    <symbol id="token" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2"/></symbol>
+    <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-4-10-2v15q6-2 10 2 4-4 10-2V4q-6-2-10 2v15"/></symbol>
+  </svg>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#4336d5" d="M1 28 15 4h7L8 28z"/><path fill="#746bff" d="m15 4 14 24h7L22 4z"/><path fill="#5548f6" d="m11 28 7.5-13L26 28z"/><path fill="#aaa6ff" d="m11 28 7.5-13L18 28z"/></svg>Atlas
+    </div>
+    <nav>
+      <button id="showMap" aria-pressed="true"><svg><use href="#map"/></svg>Map</button>
+      <button id="showActivity" aria-pressed="false"><svg><use href="#history"/></svg>Activity</button>
+    </nav>
+    <button id="find"><svg><use href="#search"/></svg><span>Find a concept</span><kbd>/</kbd></button>
+    <span id="sync" role="status">Connecting</span>
+  </header>
+  <main>
+    <section id="workspace" aria-label="Knowledge map">
+      <div class="intro">
+        <h1>Knowledge map</h1>
+        <div id="legend"></div>
+      </div>
+      <div id="viewport">
+        <div id="scene"></div>
+      </div>
+      <div class="tools">
+        <div class="control">
+          <button id="smaller" aria-label="Zoom out" title="Zoom out"><svg><use href="#minus"/></svg></button>
+          <output id="zoom">100%</output>
+          <button id="larger" aria-label="Zoom in" title="Zoom in"><svg><use href="#plus"/></svg></button>
+          <button id="reset" aria-label="Fit map" title="Fit map"><svg><use href="#fit"/></svg></button>
+        </div>
+        <button id="lessons" class="control"><svg><use href="#book"/></svg><span>All lessons</span></button>
+      </div>
+    </section>
+    <section id="activity" hidden></section>
+    <aside id="detail" aria-label="Details" tabindex="-1"></aside>
+  </main>
+  <dialog id="picker" aria-label="Search">
+    <div><svg><use href="#search"/></svg><input id="query" type="search" placeholder="Find a concept or lesson" aria-label="Find a concept or lesson" autocomplete="off"><button id="close">Close</button></div>
+    <div id="results"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>
