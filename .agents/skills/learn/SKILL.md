@@ -18,6 +18,8 @@ text field as one safely quoted argument, without shell interpolation.
 ## Start
 
 - `demo` starts or resumes the train example.
+- `lab` starts or resumes the message delivery exercise. `trace` or
+  `trace TURN` shows a saved pair of runs on request without grading.
 - `next` (also the default with no arguments) chooses the oldest due
   review, then the most recent unfinished lesson. If it returns a state,
   report the next date for `waiting`, offer a demo for `empty` or a new
@@ -41,6 +43,19 @@ and the concept plan private until after the attempt. Never simulate an answer.
 Offer a worked example if the idea is new. Leave the turn open for a pause
 or clarification. Verify the reasoning before grading. Accept equivalent answers.
 If unsure of the correct answer, stop and say what needs verification.
+
+### Checked predictions
+
+When a returned record has `prediction`, ask for the two write counts in
+order, A then B. Wait for the learner's own numbers. Clarify ambiguity.
+Never infer the guesses, run the exercise ahead, or use `answer` here.
+Submit only the two stated integers with `predict TURN A B`. Do not
+repeat a stale submission. Summarize the observed writes and ACKs from
+`check.runs`. On a miss offer the new pair. On a match ask the returned
+explanation question and wait. Grade that reasoning separately through
+the normal flow. Require a fresh application for transfer.
+
+### Tutor assessments
 
 1. Predict an outcome with reasons.
 2. Explain the mechanism and why a plausible alternative fails.

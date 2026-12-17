@@ -5,12 +5,14 @@
 !/VERSION
 !/atlas.py
 !/dashboard.py
+!/delivery.py
 !/test_atlas.py
 !/updates.py
 !/release_signers
 !/specs/
 !/specs/learning.md
 !/specs/daily-practice.md
+!/specs/delivery.md
 !/web/
 !/web/index.html
 !/web/map.css

@@ -157,6 +157,81 @@ class Practice(unittest.TestCase):
             self.cli("chat")
         self.assertEqual(self.cli("resume")["question"], "New?")
 
+    def test_prediction_guard(self):
+        lesson = self.cli("lab")
+        turn = lesson["turn"]
+        self.assertEqual(self.cli("resume", lesson["id"]), lesson)
+        self.assertEqual(self.cli("next")["prediction"], {"batch": 2})
+        self.assertNotIn("check", lesson)
+        self.assertEqual(dashboard.snapshot(self.home, self.today)["lab"]["checks"], [])
+        for args in [("answer", turn, "pass", "Tutor override", "Why?"),
+                     ("answer", turn, "retry", "Skip", "Replacement?"),
+                     ("predict", turn, -1, 2), ("predict", turn, 2, 100),
+                     ("trace", turn)]:
+            with self.assertRaises(ValueError):
+                self.cli(*args)
+        self.assertEqual(self.cli("lab"), lesson)
+        regular = self.cli("demo")
+        with self.assertRaises(ValueError):
+            self.cli("predict", regular["turn"], 2, 3)
+        result = self.cli("predict", turn, 2, 2)
+        self.assertEqual(result["phase"], "predict")
+        self.assertFalse(result["check"]["passed"])
+        self.assertEqual(result["prediction"]["batch"], 3)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.cli("predict", turn, 2, 3)
+        self.assertEqual(self.cli("resume", regular["id"]), regular)
+        self.assertEqual(len(self.snapshot()[0]["attempts"]), 1)
+
+    def test_prediction_and_explanation(self):
+        first = self.cli("lab")
+        miss = self.cli("predict", first["turn"], 1, 3)
+        hit = self.cli("predict", miss["turn"], 3, 4)
+        self.assertEqual(hit["phase"], "explain")
+        self.assertTrue(hit["check"]["passed"])
+        self.assertEqual(hit["check"], self.cli("trace"))
+        for batch, record in [(2, miss), (3, hit)]:
+            check = record["check"]
+            trace = self.cli("trace", check["turn"])
+            self.assertEqual(trace, check)
+            a, b = trace["runs"]
+            self.assertEqual([a["actual"], b["actual"]], [batch, batch+1])
+            self.assertEqual([e["message"] for e in a["events"]], list(range(1, batch+1)))
+            self.assertEqual(b["events"][-1]["message"], 1)
+            self.assertFalse(b["events"][0]["ack"])
+            self.assertEqual(a["events"][0]["queue"], list(range(2, batch+1)))
+            self.assertEqual(b["events"][0]["queue"], list(range(2, batch+1)) + [1])
+            self.assertEqual(b["events"][-1]["queue"], [])
+            for left, right in zip(a["events"][1:], b["events"][1:-1]):
+                self.assertEqual(left["message"], right["message"])
+                self.assertEqual(left["queue"] + [1], right["queue"])
+            self.assertEqual([e["writes"] for e in b["events"]], list(range(1, batch+2)))
+        retry = self.cli("answer", hit["turn"], "retry", "Guessed", "Why again?")
+        self.assertEqual(retry["phase"], "explain")
+        transfer = self.cli("answer", retry["turn"], "pass", "Found cause", "Elsewhere?")
+        self.assertEqual(transfer["phase"], "transfer")
+        scheduled = self.cli("answer", transfer["turn"], "pass", "Applied", "Cold?")
+        self.assertEqual(self.cli("lab"), scheduled)
+        view = dashboard.snapshot(self.home, self.today)
+        self.assertEqual(view["lab"]["checks"], [miss["check"], hit["check"]])
+        self.assertEqual([a["passed"] for a in view["lessons"][0]["attempts"]],
+                         [False, True, False, True, True])
+        self.assertEqual(self.cli("trace", first["turn"])["runs"][0]["predicted"], 1)
+        self.today += timedelta(days=2)
+        self.assertEqual(self.cli("next")["question"], "Cold?")
+        self.assertNotIn("check", self.cli("next"))
+
+    def test_lab_chat(self):
+        initial = self.cli("lab")
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(self.cli("chat"), initial)
+        with patch("builtins.input", side_effect=["2 3", "no"]):
+            self.assertEqual(self.cli("chat"), initial)
+        with patch("builtins.input", side_effect=["2 3", "yes"]):
+            checked = self.cli("chat")
+        self.assertEqual(checked["check"], self.cli("trace"))
+        self.assertEqual(self.cli("lab")["phase"], "explain")
+
     def test_adapters(self):
         self.assertEqual(Path(".agents/skills/learn/SKILL.md").read_bytes(),
                          Path(".claude/skills/learn/SKILL.md").read_bytes())
@@ -194,6 +269,31 @@ class Releases(unittest.TestCase):
                     response.read()
                     connection.close()
                 self.assertFalse(server.home.exists())
+                def submit(body='{"turn":1,"a":2,"b":3}', **headers):
+                    base = {"Authorization": "Bearer test", "Origin": f"http://127.0.0.1:{server.server_port}",
+                            "Content-Type": "application/json"}
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                    connection.request("POST", "/predict", body, {**base, **headers})
+                    response = connection.getresponse()
+                    response.read()
+                    connection.close()
+                    return response.status
+
+                self.assertEqual(submit(), 403)
+                self.assertFalse(server.home.exists())
+                server.lab = True
+                initial = atlas.run(["lab"], server.home, date.today())
+                self.assertEqual(submit(Origin="https://example.org"), 403)
+                self.assertEqual(submit(Authorization="Bearer invalid"), 403)
+                self.assertEqual(submit(Host="example.org"), 403)
+                self.assertEqual(submit(**{"Content-Type":"text/plain"}), 400)
+                for body in ['{}', '{"turn":1,"a":true,"b":3}', '{"turn":1,"a":-1,"b":3}',
+                             '{"turn":1,"a":2,"b":3,"result":"pass"}', 'x' * 200]:
+                    self.assertEqual(submit(body), 400)
+                self.assertEqual(atlas.run(["lab"], server.home, date.today()), initial)
+                self.assertEqual(submit(), 204)
+                self.assertEqual(submit(), 409)
+                self.assertEqual(atlas.run(["lab"], server.home, date.today())["phase"], "explain")
             finally:
                 server.shutdown()
                 thread.join()

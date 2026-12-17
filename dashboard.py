@@ -1,4 +1,5 @@
-"""Read-only, loopback-only browser view of the shared practice record."""
+"""Local practice dashboard. Only --lab accepts prediction submissions."""
+import argparse
 from contextlib import closing
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +9,8 @@ import secrets
 import sqlite3
 import sys
 
-from atlas import DEMO, DEMO_CONCEPTS, INTERVALS, PRACTICE, data_home, practice_plan, validate_home
+import delivery
+from atlas import DEMO, DEMO_CONCEPTS, INTERVALS, PRACTICE, data_home, practice_plan, run, validate_home
 
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/map.css": ("map.css", "text/css"),
@@ -23,6 +25,12 @@ def snapshot(home, today):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
+        if delivery.installed(db):
+            history = db.execute("SELECT id, batch, result FROM delivery JOIN turns USING(turn) ORDER BY turn").fetchall()
+            if history:
+                last = history[-1]
+                result["lab"] = dict(id=last["id"], batch=None if last["result"] else last["batch"],
+                                     checks=[json.loads(r["result"]) for r in history if r["result"]])
         concepts = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='concepts'").fetchone():
             for row in db.execute("SELECT * FROM concepts ORDER BY step"):
@@ -51,16 +59,51 @@ def snapshot(home, today):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
+    def authorized(self):
+        supplied = self.headers.get("Authorization", "").encode("latin1")
+        return secrets.compare_digest(supplied, self.server.auth)
+
+    def local_host(self):
         port = self.server.server_port
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def do_POST(self):
+        if (self.path != "/predict" or not getattr(self.server, "lab", False)
+                or not self.local_host() or not self.authorized()
+                or self.headers.get("Origin") != "http://" + self.headers["Host"]):
+            return self.send_error(403)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if (not 0 < length <= 128 or self.headers.get("Transfer-Encoding")
+                    or self.headers.get("Content-Type") != "application/json"):
+                return self.send_error(400)
+            body = json.loads(self.rfile.read(length))
+            if (not isinstance(body, dict) or set(body) != {"turn", "a", "b"}
+                    or any(type(n) is not int for n in body.values())
+                    or not 0 < body["turn"] < 2**63 or not 0 <= body["a"] <= 99 or not 0 <= body["b"] <= 99):
+                return self.send_error(400)
+        except ValueError:
+            return self.send_error(400)
+        try:
+            run(["predict", str(body["turn"]), str(body["a"]), str(body["b"])],
+                self.server.home, date.today())
+        except ValueError:
+            return self.send_error(409)
+        except (OSError, sqlite3.Error):
+            return self.send_error(503)
+        self.send_response(204)
+        self.end_headers()
+
+    def do_GET(self):
+        if not self.local_host():
             return self.send_error(403)
         if self.path == "/progress":
-            supplied = self.headers.get("Authorization", "").encode("latin1")
-            if not secrets.compare_digest(supplied, self.server.auth):
+            if not self.authorized():
                 return self.send_error(403)
             try:
-                content = json.dumps(snapshot(self.server.home, date.today())).encode()
+                view = snapshot(self.server.home, date.today())
+                view["interactive"] = getattr(self.server, "lab", False)
+                content = json.dumps(view).encode()
             except (OSError, ValueError, sqlite3.Error):
                 return self.send_error(503, "Practice record unavailable")
             mime = "application/json"
@@ -86,11 +129,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lab", action="store_true", help="open the delivery lab and accept predictions")
+    args = parser.parse_args()
     try:
         home = data_home()
         validate_home(home)
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             server.home = home
+            server.lab = args.lab
+            if args.lab:
+                run(["lab"], home, date.today())
             key = secrets.token_urlsafe(32)
             server.auth = ("Bearer " + key).encode()
             print("Private local link. Keep it in this browser and stop with Ctrl+C.", flush=True)
@@ -98,5 +147,5 @@ if __name__ == "__main__":
             server.serve_forever()
     except KeyboardInterrupt:
         pass
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, sqlite3.Error) as exc:
         sys.exit(str(exc))

@@ -8,6 +8,8 @@ const stages = ["Predict", "Explain", "Transfer"];
 const phase = step => stages[step] || `Review ${step - 2}`;
 const labels = {pass:"Demonstrated", now:"In progress", later:"Untested", idea:"Suggested"};
 let data, lesson, selection = -1, view = "Map", chosen, onlyLessons = false;
+const views = ["Today", "Lab", "Map", "Activity"];
+let traceTurn;
 let scale = 1, panX = 0, panY = 0;
 const complete = item => item.step === stages.length + data.intervals.length;
 const status = item => complete(item) ? "Completed" : !item.due ? "In progress" :
@@ -182,6 +184,97 @@ function today() {
   if (current) lesson = current;
 }
 
+function lab() {
+  const record = data.lab;
+  const start = `<p>Open the interactive lab in a terminal in your Atlas folder.</p>
+    <button class="launch" data-command="python3 -B dashboard.py --lab">${icon("copy")}python3 -B dashboard.py --lab</button>`;
+  if (!record) {
+    $("detail").hidden = true;
+    $("activity").innerHTML = `<div class="daily"><h1>Message delivery lab</h1>
+      <p>Predict how many writes survive a lost acknowledgement. Run two local queues and compare the receipts.</p>${start}</div>`;
+    return;
+  }
+  lesson = data.lessons.find(l => l.id === record.id);
+  const {batch, checks} = record;
+  const selected = checks.find(c => c.turn === traceTurn) || (!batch && checks.at(-1));
+  const count = selected ? selected.batch : batch;
+  const intro = `<div class="meta">${icon("terminal")}Message delivery lab</div>
+    <h1>${selected ? "Execution trace" : "How many writes commit?"}</h1>
+    <div class="pipeline">
+      <div><small>Initial queue</small><div class="messages">${Array.from({length:count}, (_,i) => `<b>M${i+1}</b>`).join("")}</div></div>
+      ${icon("arrow")}<div>${icon("terminal")}Worker</div>${icon("arrow")}<div>${icon("database")}Table</div>
+    </div>`;
+  const pending = batch ? (selected ? `<button id="again" class="run">Try ${batch} messages ${icon("arrow")}</button>` :
+    "<p>Submit both predictions together. Atlas runs the worker against two separate in-memory SQLite tables and saves the results locally.</p>") : practice();
+  $("detail").innerHTML = `<div class="meta">${icon("layers")}Lesson ${record.id}<span class="pill">${status(lesson)}</span></div>
+    <h2>${batch ? (selected ? "Try another batch" : "Check your prediction") : "Continue the lesson"}</h2>
+    ${pending}
+    <section><h3>Saved runs <b>${checks.length}</b></h3>
+    ${checks.slice().reverse().map(c => `<button class="saved meta ${c.passed ? "pass" : "retry"}" data-trace="${esc(c.turn)}" aria-pressed="${selected?.turn === c.turn}">
+      Turn ${esc(c.turn)} · ${esc(c.batch)} messages <small>${c.passed ? "Matched" : "Retry"}</small></button>`).join("") ||
+      "<p>Your first pair of traces will appear here.</p>"}</section>`;
+  const prompt = `<p>Each run starts with an empty table. The worker takes messages in order, commits one row per delivery, then sends an acknowledgement (ACK). A missing ACK puts the message at the back of the queue.</p>
+    ${data.interactive ? `<form id="predict" data-turn="${lesson.turn}">
+      <div class="pair">${["Every ACK arrives.", "Only the first ACK for M1 is lost."].map((condition,i) =>
+        `<label><strong>Run ${"AB"[i]}</strong>${condition}<span>
+          <input required type="number" id="count${i}" min="0" max="99" inputmode="numeric" placeholder="?" aria-label="Run ${"AB"[i]} predicted writes"> writes</span></label>`).join("")}</div>
+      <button class="run">Run both cases ${icon("arrow")}</button>
+      <p id="labError" role="alert"></p></form>` : start}`;
+  $("activity").innerHTML = `<div class="experiment">${intro}${selected ? '<div id="trace"></div>' : prompt}</div>`;
+  if (selected) replay(selected);
+  if ($("predict")) $("predict").onsubmit = submitPrediction;
+}
+
+function replay(check) {
+  const total = check.runs[1].events.length;
+  $("trace").innerHTML = `<div class="playback">
+    <button id="restart">Replay</button>
+    <span role="status" id="position"></span>
+    <button id="step">Step ${icon("arrow")}</button></div>
+    <div class="pair">${check.runs.map((r,i) => `<article>
+      <strong>Run ${"AB"[i]}</strong>
+      <p class="recall ${r.actual === r.predicted ? "pass" : "retry"}">Predicted ${esc(r.predicted)} · Observed ${esc(r.actual)}</p>
+      <small id="queue${i}" aria-live="polite"></small>
+      <ol>${r.events.map(e => `<li><b>M${esc(e.message)}</b>Write ${esc(e.writes)}<small class="${e.ack ? "pass" : "retry"}">${e.ack ? "ACK" : "Lost · requeue"}</small></li>`).join("")}</ol>
+    </article>`).join("")}</div>`;
+  let position = total;
+  function show() {
+    $("position").textContent = `Delivery ${position} of ${total}`;
+    $("step").disabled = position === total;
+    check.runs.forEach((run,i) => {
+      const event = run.events[Math.min(position, run.events.length) - 1];
+      const queue = event ? event.queue : Array.from({length:check.batch}, (_,n) => n+1);
+      $("queue" + i).textContent = queue.length ? "Queue · " + queue.map(n => "M"+n).join(" → ") : "Queue empty";
+    });
+    for (const list of $("trace").querySelectorAll("ol")) {
+      Array.from(list.children).forEach((row,i) => row.hidden = i >= position);
+    }
+  }
+  $("restart").onclick = () => { position = 0; show(); $("step").focus(); };
+  $("step").onclick = () => { position++; show(); };
+  show();
+}
+
+async function submitPrediction(event) {
+  event.preventDefault();
+  const form = event.target, turn = +form.dataset.turn;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/predict", {method:"POST",
+      headers: {Authorization:"Bearer " + accessKey, "Content-Type":"application/json"},
+      body: JSON.stringify({turn, a:$("count0").valueAsNumber, b:$("count1").valueAsNumber})});
+    if (!response.ok && response.status !== 409) throw Error();
+    if (response.status === 409) notify("This turn changed. Your counts were skipped.");
+    traceTurn = turn;
+    await sync();
+    if (view === "Lab" && $("trace")) $("activity").focus();
+  } catch {
+    form.querySelector("#labError").textContent = "Couldn’t confirm the result. Check the local server and reload before retrying.";
+    button.disabled = false;
+  }
+}
+
 function timeline() {
   const events = data.lessons.flatMap(l => l.attempts.map(a => ({...a,lesson:l})))
     .sort((a,b) => b.turn - a.turn);
@@ -215,10 +308,11 @@ function timeline() {
 
 function render() {
   if (!data) return;
-  for (const name of ["Today","Map","Activity"]) $("show" + name).setAttribute("aria-pressed", view === name);
+  for (const name of views) $("show" + name).setAttribute("aria-pressed", view === name);
   $("workspace").hidden = view !== "Map" || !lesson;
   $("activity").hidden = !$("workspace").hidden;
   $("detail").hidden = !lesson;
+  if (view === "Lab") return lab();
   if (!lesson) {
     $("activity").innerHTML = `<h1>Start your map</h1><p>Try the train booking exercise in either assistant to add your first lesson.</p>${commands("demo")}`;
     return;
@@ -261,6 +355,12 @@ function picker(lessons) {
 document.addEventListener("click", async event => {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.trace || button.id === "again") {
+    traceTurn = +button.dataset.trace || undefined;
+    lab();
+    $("activity").focus();
+    $("activity").scrollTop = 0;
+  }
   if (button.dataset.practice) {
     chosen = +button.dataset.practice;
     today();
@@ -276,15 +376,18 @@ document.addEventListener("click", async event => {
     const command = button.dataset.command;
     try {
       await navigator.clipboard.writeText(command);
-      $("notice").textContent = "Copied  " + command;
+      notify("Copied  " + command);
     } catch {
       window.prompt("Copy this command", command);
     }
-    clearTimeout(noticeTimeout);
-    noticeTimeout = setTimeout(() => $("notice").textContent = "", 3000);
   }
 });
 let noticeTimeout;
+function notify(message) {
+  $("notice").textContent = message;
+  clearTimeout(noticeTimeout);
+  noticeTimeout = setTimeout(() => $("notice").textContent = "", 3500);
+}
 $("find").onclick = () => picker(false);
 $("lessons").onclick = () => picker(true);
 $("query").oninput = search;
@@ -298,7 +401,7 @@ document.onkeydown = event => {
     picker(false);
   }
 };
-for (const name of ["Today","Map","Activity"]) {
+for (const name of views) {
   $("show" + name).onclick = () => {
     view = name;
     chosen = undefined;
@@ -355,7 +458,8 @@ async function sync() {
     if (!response.ok) throw Error();
     const update = await response.json();
     if (JSON.stringify(data) !== JSON.stringify(update)) {
-      if (!data && update.lessons.some(l => l.due && l.question)) view = "Today";
+      if (!data && update.interactive) view = "Lab";
+      else if (!data && update.lessons.some(l => l.due && l.question)) view = "Today";
       data = update;
       lesson = data.lessons.find(l => l.id === lesson?.id) || data.lessons[0];
       if (!lesson) selection = -1;

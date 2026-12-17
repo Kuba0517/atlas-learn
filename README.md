@@ -5,8 +5,7 @@ explain the mechanism, then try it in another setting. Switch between local
 assistants without losing the open question. The lesson database stays on
 your machine and outside this directory.
 
-See the [roadmap](ROADMAP.md) for what the evidence means and how the
-next exercises will check predictions.
+See the [roadmap](ROADMAP.md) for what the evidence means and what's next.
 
 ## Try it
 
@@ -27,6 +26,41 @@ python3 -B dashboard.py
 Open the private link printed by the second command. It changes each time
 the dashboard starts. Keep the terminal open and use Ctrl+C to stop.
 Atlas listens on loopback. Keep the link private and never forward its port.
+
+### Try the message delivery lab
+
+From the Atlas folder, run this instead of the read-only dashboard.
+
+```sh
+python3 -B dashboard.py --lab
+```
+
+Open the printed private link. Predict the number of committed writes in
+each run, then choose **Run both cases**. The first acknowledgement is
+the only change. Atlas executes both queues against fresh in-memory SQLite
+tables and saves your guesses, observed counts and delivery order locally.
+Use **Replay** and **Step** to inspect what happened to each message.
+
+A miss gives you another batch. A match opens a separate explanation
+question. Use the command in the sidebar to continue with a tutor. Only
+the two counts are machine-checked. The tutor still assesses the mechanism,
+transfer and delayed recall. Each profile has one continuing lab lesson.
+
+- In an assistant, use `$learn lab` in Codex or `/learn lab` in Claude Code
+  or a compatible Devin client. Give your two predictions when asked.
+- In a terminal, `python3 -B atlas.py lab` opens the lesson. Run
+  `python3 -B atlas.py predict TURN A B` with its turn and your two integer
+  counts (0–99). Use `python3 -B atlas.py trace` for the latest saved pair
+  or append the prediction turn number for an earlier pair.
+- For regular chat, start the lab, then use `python3 -B atlas.py chat ID`
+  with its lesson ID. Enter counts locally. Run the same command again
+  to continue with the tutor after a match.
+
+The default dashboard remains read-only. Starting with `--lab` opens or
+creates the lesson and enables local submission of counts for its pending
+turn. Keep the link private. Starting the lab adds a table and a guard
+against skipping a prediction. Use 0.3 or later across clients sharing a
+profile. Existing lessons and review dates are preserved.
 
 ### Continue in an assistant
 
@@ -56,7 +90,7 @@ lesson. With nothing ready, Atlas returns `empty`, `waiting` with the next
 date, or `complete`. Use `resume` for the latest available question regardless
 of priority. Reading a question never records an attempt.
 
-The dashboard opens **Today** when a review is due. Otherwise it opens
+The default dashboard opens **Today** when a review is due. Otherwise it opens
 **Map**. Choose Today to pick a question and copy its command. Map and
 Activity expose past answers. For a cold attempt, use a fresh chat and
 keep those views closed. The local dashboard still loads your history.
@@ -124,14 +158,14 @@ POSIX shell, using the correct version. On Windows, input redirection for
 this command works in cmd.exe.
 
 ```sh
-ssh-keygen -Y verify -f release_signers -I atlas -n atlas-release -s atlas-0.2.0.zip.sig < atlas-0.2.0.zip
+ssh-keygen -Y verify -f release_signers -I atlas -n atlas-release -s atlas-0.3.0.zip.sig < atlas-0.3.0.zip
 ```
 
 **Updates.** From an existing trusted installation, use its pinned key to
-verify the new ZIP locally. For example, to upgrade from 0.1.0, run
+verify the new ZIP locally. For example, to upgrade from 0.2.0, run
 
 ```sh
-python3 -B updates.py --verify /path/to/atlas-0.2.0.zip
+python3 -B updates.py --verify /path/to/atlas-0.3.0.zip
 ```
 
 Stop the old dashboard, close active sessions and make a local backup of the

@@ -11,6 +11,7 @@ needs to work before each version ships.
 |---|---|---|
 | [0.1 · Private lessons](specs/learning.md) | Predict, explain and transfer a decision. Switch assistants or inspect the map. | A tutor accepted an answer in that context. |
 | [0.2 · Daily practice](specs/daily-practice.md) | Run `next` and try a fresh scenario before opening past feedback. Check the latest delayed result in Activity. | A lesson can have an initial pass and a later miss. Pending means we have no delayed evidence yet. |
+| [0.3 · Message delivery lab](specs/delivery.md) | Predict two write counts, run the worker and replay the commits. | The engine checks the numbers. A tutor grades the explanation separately. |
 
 ### Try the loop
 
@@ -20,20 +21,7 @@ Come back two days later in a fresh session and try the next question.
 After a pass, return in seven days and then in another 21. A miss restarts
 the two-day interval. Keep the scenarios fictional.
 
-## Next · 0.3 · Check predictions against an execution trace
-
-The tutor can accept a confident mistake. Start with one offline exercise
-about message delivery. Predict the number of writes before revealing the
-event sequence and its computed result. Then explain which event mattered.
-
-- Record the checked prediction and the tutor’s assessment of the explanation
-  separately. A correct number with a wrong explanation still needs practice.
-- Include two cases that differ by one event. The expected count must change.
-  Keep the event order available after the attempt so a learner can dispute a grade.
-- **Release gate.** Identical cases replay identically across clients. A wrong
-  prediction cannot pass via a tutor override. No arbitrary code execution.
-
-## Then · 0.4 · Find recurring mistakes across lessons
+## Next · 0.4 · Find recurring mistakes across lessons
 
 A learner may handle retries in one context and miss them in another.
 Let them link those attempts under one concept and open a practice question

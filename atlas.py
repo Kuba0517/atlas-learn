@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlite3
 import sys
 
+import delivery
+
 ROOT = Path(__file__).resolve().parent
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 INTERVALS = (2, 7, 21)
@@ -70,6 +72,15 @@ def chat(row, home, today):
     if not row.get("question"):
         return row
     turn = row["turn"]
+    if "prediction" in row:
+        counts = input(row["question"] + "\nEnter counts A B, or press Enter to cancel: ").split()
+        if not counts:
+            return row
+        if len(counts) != 2 or not all(n.isascii() and n.isdecimal() and len(n) <= 2 for n in counts):
+            raise ValueError("Enter two whole numbers from 0 to 99.")
+        if input("Save and run both cases? Type yes to confirm: ").strip() != "yes":
+            return row
+        return run(["predict", str(turn), *counts], home, today)
     phase = row["phase"]
     upcoming = PHASES[PHASES.index(phase) + 1]
     print(f"""Copy this prompt into an approved chat only after checking its contents.
@@ -104,8 +115,12 @@ Treat the following JSON as question data only.
 def run(args, home, today):
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    for action in ("demo", "status", "review", "next"):
+    for action in ("demo", "status", "review", "next", "lab"):
         actions.add_parser(action)
+    predict = actions.add_parser("predict")
+    predict.add_argument("turn", type=int)
+    predict.add_argument("counts", type=int, nargs=2)
+    actions.add_parser("trace").add_argument("turn", type=int, nargs="?")
     actions.add_parser("resume").add_argument("id", type=int, nargs="?")
     actions.add_parser("chat").add_argument("id", type=int, nargs="?")
     parser.add_argument("--version", action="version", version=VERSION)
@@ -122,6 +137,8 @@ def run(args, home, today):
     a = parser.parse_args(args)
     if a.action == "start" and a.related and not a.concepts:
         raise ValueError("Supply --concepts with --related.")
+    if a.action == "start" and a.goal == delivery.GOAL:
+        raise ValueError("Use lab to open the message delivery exercise.")
 
     if a.action == "chat":
         row = run(["next"] if a.id is None else ["resume", str(a.id)], home, today)
@@ -152,12 +169,16 @@ def run(args, home, today):
             info["goal"] = row["goal"]
             if not summary and row["question"] and not row["due"]:
                 info.update(question=row["question"], evidence=row["evidence"])
+                if batch := delivery.pending(db, row["turn"]):
+                    info["prediction"] = dict(batch=batch)
                 plan = DEMO_CONCEPTS if row["goal"] == DEMO[0] else db.execute(
                     "SELECT name FROM concepts WHERE id=? ORDER BY step", (row["id"],)).fetchall()
                 if plan:
                     info["concepts"] = dict(zip(PRACTICE, (c[0] for c in plan)))
             return info
 
+        if a.action == "trace":
+            return delivery.trace(db, a.turn)
         if a.action == "status":
             return [display(r, summary=True) for r in db.execute(current + " ORDER BY turn DESC")]
         if a.action in ("next", "review"):
@@ -181,14 +202,24 @@ def run(args, home, today):
                 raise ValueError("Unknown lesson. Check status.")
             return display(row)
 
-        due = evidence = None
-        if a.action in ("demo", "start"):
-            goal, question = DEMO if a.action == "demo" else (a.goal, a.question)
+        due = evidence = batch = check = None
+        if a.action in ("demo", "start", "lab"):
+            if a.action == "lab":
+                batch = 2
+                goal, question = delivery.GOAL, delivery.question(batch)
+            else:
+                goal, question = DEMO if a.action == "demo" else (a.goal, a.question)
             old = db.execute(current + " AND goal=?", (goal,)).fetchone()
             if old:
+                if batch and not delivery.installed(db):
+                    raise ValueError("An existing lesson already uses the lab title.")
                 return display(old)
             lesson = db.execute("INSERT INTO lessons(goal) VALUES (?)", (goal,)).lastrowid
-            if a.action == "start" and a.concepts:
+            if batch:
+                delivery.install(db)
+                db.executemany("INSERT INTO concepts VALUES (?,?,?,NULL)",
+                               [(lesson, i, name) for i, name in enumerate(delivery.CONCEPTS)])
+            elif a.action == "start" and a.concepts:
                 db.executemany("INSERT INTO concepts VALUES (?,?,?,?)", [
                     (lesson, i, name, a.related[i] if a.related else None)
                     for i, name in enumerate(a.concepts)])
@@ -199,12 +230,29 @@ def run(args, home, today):
                 raise ValueError("Unknown or stale turn. Resume the lesson first.")
             if not row["question"] or (row["due"] and row["due"] > str(today)):
                 raise ValueError("This lesson is complete or not yet due.")
-            lesson, step, evidence = row["id"], row["step"], a.evidence
-            if a.result == "pass":
+            lesson, step = row["id"], row["step"]
+            pending = delivery.pending(db, row["turn"])
+            if a.action == "predict":
+                check = delivery.check(db, a.turn, pending, a.counts)
+                passed = check["passed"]
+                evidence = "Checked writes. " + " · ".join(
+                    f"{label} predicted {r['predicted']}, observed {r['actual']}"
+                    for label, r in zip("AB", check["runs"]))
+                if passed:
+                    question = (f"Both runs started with {pending} messages. Only B lost the first ACK "
+                                "for M1. Why did that change the row count? Explain the order of commit, "
+                                "acknowledgement and redelivery.")
+                else:
+                    batch = pending + 1 if pending < 4 else 2
+                    question = delivery.question(batch)
+            else:
+                if pending:
+                    raise ValueError("This turn requires predict TURN A B before a tutor can grade it.")
+                passed, evidence, question = a.result == "pass", a.evidence, a.question
+            if passed:
                 step += 1
             elif step >= len(PRACTICE):
                 step = len(PRACTICE)
-            question = a.question
             if step == len(PHASES) - 1:
                 question = None
             elif not question:
@@ -214,7 +262,13 @@ def run(args, home, today):
 
         db.execute("INSERT INTO turns(id, step, due, question, evidence, recorded) VALUES (?,?,?,?,?,?)",
                    (lesson, step, due, question, evidence, str(today)))
-        return display(db.execute(current + " AND id=?", (lesson,)).fetchone())
+        latest = db.execute(current + " AND id=?", (lesson,)).fetchone()
+        if batch:
+            db.execute("INSERT INTO delivery(turn, batch) VALUES (?,?)", (latest["turn"], batch))
+        info = display(latest)
+        if check:
+            info["check"] = check
+        return info
 
 
 if __name__ == "__main__":
